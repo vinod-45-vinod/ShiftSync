@@ -1,0 +1,28 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Segoe UI", system-ui, sans-serif;
+  --color-forest: #174D42;
+  --color-forest-hover: #205E50;
+  --color-accent: #278B69;
+  --color-ink: #172B24;
+  --color-muted: #64748B;
+  --color-mint: #E8F3EE;
+  --color-canvas: #F6F8FA;
+  --color-line: #E2E8E5;
+  --color-warning: #D97706;
+  --color-error: #DC2626;
+  --color-chart-pale: #B2D7C8;
+}
+
+body { @apply bg-canvas font-sans text-ink antialiased; }
+button, a, select { @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest; }
+.field { @apply min-w-0 w-full rounded-lg border border-line bg-white px-3 py-2.5 text-sm outline-none focus:border-forest focus:ring-2 focus:ring-mint; }
+.label { @apply grid min-w-0 gap-2 text-sm font-semibold; }
+.p-card { @apply min-w-0 rounded-xl border border-line bg-white p-4 sm:p-[18px]; }
+.p-nav { @apply flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-left text-sm font-medium text-muted hover:bg-canvas hover:text-forest; }
+.p-nav-active { @apply bg-mint font-semibold text-forest hover:bg-mint; }
+.p-row { @apply flex items-center justify-between gap-3 py-2.5 text-sm; }
+.p-divide { @apply divide-y divide-line; }
+.p-sheet { @apply fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-dvh w-full max-w-md overflow-y-auto border-l border-line bg-white text-ink shadow-xl; }
+.p-sheet::backdrop { background: rgb(23 43 36 / .35); }
