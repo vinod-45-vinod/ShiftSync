@@ -1,3 +1,8 @@
+const configuredBase = import.meta.env.VITE_API_BASE_URL?.trim()
+const apiBase = configuredBase?.replace(/\/+$/, '') ?? ''
+
+export const mcpEndpoint = () => `${apiBase || window.location.origin}/mcp`
+
 export class ApiError extends Error {
   constructor(readonly status: number, detail: string) {
     super(detail)
@@ -8,7 +13,7 @@ export async function request<T>(path: string, token: string, options?: RequestI
   const headers = new Headers(options?.headers)
   if (token) headers.set('Authorization', 'Bearer ' + token)
   if (options?.body) headers.set('Content-Type', 'application/json')
-  const response = await fetch(path, { ...options, headers, cache: 'no-store' })
+  const response = await fetch(apiBase + path, { ...options, headers, cache: 'no-store' })
   if (!response.ok) {
     const payload = await response.json().catch(() => null)
     const detail = payload?.detail

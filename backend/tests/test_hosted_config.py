@@ -1,12 +1,14 @@
 from base64 import b64encode
-from secrets import token_bytes
+from secrets import token_bytes, token_hex
 
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 
 from app.config import Settings, normalize_database_url
+from app.bootstrap_host import main as bootstrap
 from app.main import create_app
+from app.seed_demo import EMPLOYEE_EMAIL, MANAGER_EMAIL
 
 
 def test_render_database_url_uses_installed_driver():
@@ -29,3 +31,37 @@ def test_render_generated_token_and_host(settings, monkeypatch):
         token = hosted.manager_token.get_secret_value()
         assert client.get("/api/employees", headers={"Authorization": "Bearer invalid-token"}).status_code == 401
         assert client.get("/api/employees", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+
+
+def test_split_deployment_bootstrap_and_cors(settings, monkeypatch):
+    origin = "https://shift-demo.example"
+    passwords = {MANAGER_EMAIL: token_hex(24), EMPLOYEE_EMAIL: token_hex(24)}
+    monkeypatch.setenv("DATABASE_URL", settings.database_url)
+    monkeypatch.setenv("DEMO_MANAGER_PASSWORD", passwords[MANAGER_EMAIL])
+    monkeypatch.setenv("DEMO_EMPLOYEE_PASSWORD", passwords[EMPLOYEE_EMAIL])
+    bootstrap()
+    bootstrap()
+
+    hosted = settings.model_copy(update={"frontend_origins": [origin], "legacy_access_enabled": False})
+    with TestClient(create_app(hosted), base_url="https://localhost") as client:
+        login = "/api/workforce/auth/login"
+        headers = {
+            "Origin": origin, "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type,authorization",
+        }
+        permitted = client.options(login, headers=headers)
+        assert permitted.status_code == 200
+        assert permitted.headers["Access-Control-Allow-Origin"] == origin
+        assert "Access-Control-Allow-Credentials" not in permitted.headers
+        denied = client.options(login, headers={**headers, "Origin": "https://other.example"})
+        assert "Access-Control-Allow-Origin" not in denied.headers
+        assert client.post("/mcp", headers={"Origin": origin}).status_code == 403
+        assert client.get("/health/ready").status_code == 200
+
+        for email, role in ((MANAGER_EMAIL, "manager"), (EMPLOYEE_EMAIL, "employee")):
+            response = client.post(login, headers={"Origin": origin}, json={
+                "restaurant": "urban-kitchen", "email": email, "password": passwords[email],
+            })
+            assert response.status_code == 200, response.text
+            assert response.headers["Access-Control-Allow-Origin"] == origin
+            assert response.json()["role"] == role

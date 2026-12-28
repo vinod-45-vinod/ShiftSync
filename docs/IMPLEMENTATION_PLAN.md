@@ -95,4 +95,16 @@ Local verification used Uvicorn and a seeded, temporary SQLite database. Chrome 
 - [ ] Confirm complete final test and production build results.
 - [ ] Verify the actual Chrome workflow run and resolve any remaining failures.
 - [ ] Commit the tested version from a writable Git repository and confirm exclusions against the index.
-- [ ] Obtain authorization to start Phase 7. Deployment and actual Claude verification remain pending.
+- [x] Obtain authorization to start Phase 7. The remaining Phase 6 checks stay open.
+
+## Phase 7 deployment
+
+- [x] Configure the Supabase-backed Render Blueprint and Vercel SPA deployment.
+- [x] Add exact Vercel origin access, hosted database bootstrap for both demo roles and backend-only connector credentials.
+- [x] Build with a test HTTPS API origin and pass the three hosted configuration tests, including demo role login, CORS and separate MCP origin checks.
+- [x] Document [deployment](DEPLOYMENT.md) and [Claude setup](CLAUDE_SETUP.md).
+- [ ] Push the deployment configuration to the existing GitHub repository.
+- [ ] Configure dedicated Supabase, deploy Render and Vercel, and verify their public URLs and persistence.
+- [ ] Run actual Claude onboarding and verify the draft and manager edits in the hosted workspace.
+
+The local split deployment tests passed on SQLite. Automatic review blocked the full-suite rerun after flagging unexpected outbound telemetry, and Docker Desktop access was denied in this session. Public deployment and Claude checks remain open.

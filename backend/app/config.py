@@ -1,5 +1,6 @@
 from pathlib import Path
 import re
+from urllib.parse import urlsplit
 
 from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -28,6 +29,7 @@ class Settings(BaseSettings):
     public_hosts: list[str] = []
     render_external_hostname: str = ""
     mcp_allowed_origins: list[str] = []
+    frontend_origins: list[str] = []
 
     @field_validator("database_url")
     @classmethod
@@ -38,6 +40,21 @@ class Settings(BaseSettings):
     @classmethod
     def empty_read_token(cls, value):
         return None if value == "" else value
+
+    @field_validator("frontend_origins")
+    @classmethod
+    def exact_frontend_origins(cls, values: list[str]) -> list[str]:
+        for value in values:
+            origin = urlsplit(value)
+            local_http = origin.scheme == "http" and origin.hostname in {"localhost", "127.0.0.1", "::1"}
+            if (
+                not origin.hostname or "*" in value or origin.username or origin.password
+                or origin.path or origin.query or origin.fragment
+                or value != f"{origin.scheme}://{origin.netloc}"
+                or (origin.scheme != "https" and not local_http)
+            ):
+                raise ValueError("Use exact HTTPS frontend origins or an HTTP loopback origin.")
+        return values
 
     @model_validator(mode="after")
     def check_credentials(self):

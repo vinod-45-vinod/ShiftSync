@@ -96,7 +96,12 @@ async def verify_hosted(endpoint: str, connector: str) -> None:
         print("PASS public unauthenticated MCP request rejected", flush=True)
     async with Client(endpoint, auth=connector, timeout=30) as client:
         tools = {tool.name for tool in await client.list_tools()}
-        assert {"create_employee", "list_employees"} <= tools, f"Missing onboarding tools: {sorted(tools)}"
+        expected = {
+            "list_employees", "get_scheduling_context", "get_schedule", "get_labor_costs", "list_requests",
+            "find_eligible_replacements", "validate_schedule", "validate_swap", "create_employee",
+            "set_employee_availability", "create_schedule_draft", "propose_shift_change", "propose_swap_approval",
+        }
+        assert expected <= tools, f"Missing MCP tools: {sorted(expected - tools)}"
         listing = await client.call_tool("list_employees")
         assert not listing.is_error, "Remote employee listing failed."
         print("PASS public MCP authentication, tool discovery and employee listing")

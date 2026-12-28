@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { AlertCircle, Check, Clipboard, Inbox, LoaderCircle, X } from 'lucide-react'
 import { Button } from '../components/ui/button'
+import { mcpEndpoint } from '../api'
 
 export function Section({ title, children, action, className = '' }: { title: string; children: ReactNode; action?: ReactNode; className?: string }) {
   return <section className={'p-card ' + className} aria-label={title}>
@@ -46,13 +47,13 @@ export function Toast({ notice, onClose }: { notice?: { text: string; error?: bo
   </div>
 }
 export function Setup({ notify }: { notify: (text: string, error?: boolean) => void }) {
-  const endpoint = window.location.origin + '/mcp'
+  const endpoint = mcpEndpoint()
   return <div className="space-y-3 text-sm">
     <p className="leading-relaxed text-muted">In Claude, add a custom remote connector using the deployed HTTPS URL. Choose API key with Authorization: Bearer and enter your connector credential.</p>
     <div className="flex items-center gap-2">
       <input className="field font-mono" aria-label="MCP endpoint URL" readOnly value={endpoint} onFocus={event => event.currentTarget.select()} />
       <Button type="button" variant="outline" onClick={() => void navigator.clipboard.writeText(endpoint).then(() => notify('MCP endpoint copied.'), () => notify('Select the endpoint and copy it manually.', true))}><Clipboard className="size-4" />Copy</Button>
     </div>
-    {window.location.protocol !== 'https:' && <p className="text-muted">This is the local endpoint. Claude remote connectors require the public HTTPS endpoint.</p>}
+    {!endpoint.startsWith('https://') && <p className="text-muted">This is the local endpoint. Claude remote connectors require the public HTTPS endpoint.</p>}
   </div>
 }

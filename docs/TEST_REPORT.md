@@ -51,3 +51,14 @@ python -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000
 ```
 
 In a second CMD window, activate the environment and run `python backend\verify_local.py` from the root. This verifier creates one fictional employee draft so a manager can confirm it in the UI. Keep Phase 7 pending until the local release checks are green. No public service or live Claude connection was verified in this review.
+
+## Phase 7 deployment preparation
+
+| Check | Observed result |
+| --- | --- |
+| `python -m pytest -q --tb=short tests/test_hosted_config.py` | 3 passed, 1 Authlib warning, 14.09 seconds. The isolated database bootstrapped twice, both demo logins passed, and the configured frontend received CORS headers. The unapproved origin received no CORS access and the MCP origin guard rejected the frontend origin. |
+| `npm run build -- --outDir ../.venv/phase7-dist` | TypeScript and Vite passed with an example HTTPS backend origin in `VITE_API_BASE_URL`. The build contained that configured origin. |
+| Deployment files | Render YAML and Vercel JSON parsed locally. The Docker Desktop API denied access in this session. |
+| Full backend rerun | Final result unavailable. Automatic review blocked retrieval after flagging unexpected outbound Visual Studio telemetry. |
+| Git | Checkout tracks `origin/main`. Current workspace permissions denied creation of `.git/index.lock`. GitHub CLI credentials were rejected in this session. |
+| Render dashboard | The signed-in project was accessible and listed an existing unrelated service. No ShiftSync service or public URL was verified there. |

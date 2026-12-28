@@ -17,8 +17,12 @@ DEPLOY_LOCK = 94310628
 def main() -> None:
     settings = Settings()
     password = os.environ.get("DEMO_MANAGER_PASSWORD")
-    if password and not 12 <= len(password) <= 256:
-        raise SystemExit("DEMO_MANAGER_PASSWORD must be 12–256 characters.")
+    employee_password = os.environ.get("DEMO_EMPLOYEE_PASSWORD")
+    for name, value in (("DEMO_MANAGER_PASSWORD", password), ("DEMO_EMPLOYEE_PASSWORD", employee_password)):
+        if value and not 12 <= len(value) <= 256:
+            raise SystemExit(f"{name} must be 12-256 characters.")
+    if employee_password and (not password or password == employee_password):
+        raise SystemExit("Set a distinct DEMO_MANAGER_PASSWORD when seeding the employee login.")
 
     engine = create_engine(settings.database_url)
     try:
@@ -28,7 +32,7 @@ def main() -> None:
             try:
                 command.upgrade(Config(str(Path(__file__).resolve().parents[1] / "alembic.ini")), "head")
                 print("Database migration complete.", flush=True)
-                if password and seed(sessionmaker(engine), current_monday(), password, once=True):
+                if password and seed(sessionmaker(engine), current_monday(), password, employee_password, once=True):
                     print("The Urban Kitchen demo was seeded.", flush=True)
             finally:
                 if engine.dialect.name == "postgresql":

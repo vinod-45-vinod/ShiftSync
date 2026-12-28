@@ -170,36 +170,9 @@ python -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000
 
 From another activated CMD at the project root, run `python backend\verify_local.py`. Open [the built workspace](http://127.0.0.1:8000/), sign in with your seeded manager account, and look for the test draft under **Employees**. The seeder preserves existing employees, login passwords and schedules.
 
-## Render deployment
+## Phase 7 deployment
 
-1. Push these project files to a private GitHub repository. Keep `.env` and any local database files out of Git. For a new repository, run the following from the project root in CMD. For an existing repository, use its existing origin and branch.
-
-   ~~~cmd
-   gh auth login
-   git init -b main
-   git add AGENTS.md README.md .gitignore .env.example .dockerignore Dockerfile render.yaml compose.yaml backend frontend docs
-   git commit -m "Prepare ShiftSync for Render"
-   gh repo create shiftsync --private --source=. --remote=origin --push
-   ~~~
-
-2. In the [Render Dashboard](https://dashboard.render.com/), choose **New > Blueprint** and connect that repository using `render.yaml`. Enter a new password of 12–256 characters for `DEMO_MANAGER_PASSWORD`. The Blueprint builds the React app and API in one container, provisions a private PostgreSQL database, and generates separate bearer tokens. Its startup command applies migrations and seeds the fictional demo once. Render's generated hostname is accepted automatically. Use `PUBLIC_HOSTS` only for extra trusted hostnames.
-3. Wait for the web service to become **Live**. Copy its actual HTTPS origin from Render. Open `/health/ready` and check for a successful response. Append `/mcp` to that origin, then run the read-only hosted verifier from the project root. Enter the Render service's `MCP_CONNECTOR_TOKEN` when prompted:
-
-   ~~~cmd
-   python backend\verify_local.py --remote https://YOUR-RENDER-HOST/mcp
-   ~~~
-
-4. Open the hosted workspace and test password login with the demo manager account. To check the original token flow, open `/?view=directory` and use the Render service's `MANAGER_TOKEN`. Keep local and hosted databases and credentials separate.
-
-The Blueprint selects Render's free plans for a temporary demo. The free PostgreSQL instance expires after 30 days and the web service can cold-start after inactivity. Review the resources before applying the Blueprint.
-
-## Connect Claude and test onboarding
-
-After the hosted verifier passes, open Claude's Connectors page. Choose **Add > Custom > Web**, name it **ShiftSync**, and paste the verified HTTPS URL ending in `/mcp`. Select **No sign in** and add an `Authorization` request header with value `Bearer <MCP_CONNECTOR_TOKEN>`. Enable the connector in a conversation. Test with a prompt such as:
-
-> Use ShiftSync to create a draft server named Asha Demo with email asha-demo-001@example.com. Leave the profile as a draft for manager review.
-
-Confirm the Claude tool call succeeds, refresh the hosted directory, find the draft, and make an edit. Refresh again to confirm the edit persists. Check off Claude verification only after this real Claude-to-Render workflow succeeds.
+The release uses Supabase PostgreSQL, the Render API and MCP server, and the Vercel frontend. Follow the [deployment runbook](docs/DEPLOYMENT.md) to publish the current revision, configure the provider dashboards, and verify the actual hosted URLs. The [Claude setup](docs/CLAUDE_SETUP.md) covers the separate live onboarding test. Demo passwords and MCP tokens are managed in Render, and the frontend receives only the public backend origin.
 
 ## Phase 5 MCP workflows and Phase 6 verification
 
