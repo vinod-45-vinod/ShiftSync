@@ -1,5 +1,7 @@
 # ShiftSync MCP tools
 
+For customer workspaces, generate a workspace bearer key in **Settings → Connect Claude**. Each request resolves the restaurant from that credential. Workspace managers can replace or revoke keys, and keys expire after 90 days. The configured demo connector remains supported for existing demonstrations.
+
 The stateless Streamable HTTP endpoint is `/mcp`. Send `Authorization: Bearer <MCP_CONNECTOR_TOKEN>` with each request. Each credential is bound to `MCP_RESTAURANT_ID`. The connector has `employees:read`, `employees:draft`, `workforce:read` and `workforce:draft`. The optional `MCP_READ_TOKEN` has `employees:read` and can call `list_employees`. Missing or invalid credentials receive HTTP 401. The server keeps manager credentials separate.
 
 Claude's Web custom connector supports fixed credentials in **Request headers**. Use an `Authorization` header with value `Bearer <connector token>` and select **No sign in** for the fixed-credential configuration. Supply a verified public HTTPS endpoint when available. Actual connection in Claude is pending. [Claude custom connector instructions](https://support.claude.com/en/articles/11176164-use-connectors-to-extend-claude-s-capabilities)

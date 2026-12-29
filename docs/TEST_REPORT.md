@@ -1,5 +1,15 @@
 # ShiftSync test report
 
+## Self-service upgrade
+
+The upgrade adds migration `0005_self_service`, two tenant-isolation and invitation regression tests, and browser steps for public signup, workspace connector keys and employee invitation redemption. The REST and MCP tests use isolated SQLite databases or temporary PostgreSQL schemas. No production migration was applied.
+
+The production TypeScript and Vite build passed and transformed 2,393 modules. The final SQLite suite passed all 22 tests in 35.95 seconds, and the final PostgreSQL 18.4 suite passed all 22 tests in 46.04 seconds. Both produced the existing Authlib deprecation warning. The upgraded migration tests exercise two empty registrations, cross-restaurant REST and MCP isolation, expiry and revocation, preservation of an account created at revision `0004`, and employee invitation replacement, expiry and single-use redemption.
+
+The final Chrome run passed against disposable SQLite and the production frontend build. It exercised public signup, key generation, employee invitation redemption, MCP employee creation and its persisted manual edit, scheduling validation and publication, replacement and labor comparison, colleague consent and swap approval, and employee leave and availability requests. Earlier browser reruns exposed fixture and selector problems, including a stale seeded swap after an unrelated schedule edit. The final verifier keeps the version guard in place and exercises the swap before the replacement.
+
+Production check on 29 December 2026: the Render dashboard listed `c969791` as the last successful deploy. The public readiness URL returned HTTP 502 on two browser checks. No production backup was verified in the hosted dashboard or applied from this workspace. Live authenticated MCP, temporary evaluator access and the actual Claude workflow remain pending.
+
 Verification date in Bengaluru: 29 December 2026. Tests use fictional records. The PostgreSQL test option creates temporary schemas, and the browser verifier migrates and seeds a disposable SQLite database. No migration was applied to the user's existing PostgreSQL schema during this review.
 
 ## Observed results

@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Activity, Bell, CalendarDays, ClipboardList, LayoutGrid, LogOut, Menu, Settings as SettingsIcon, Users, UtensilsCrossed, Wallet, X } from 'lucide-react'
 import { Button } from './components/ui/button'
+import { WorkspaceAccess } from './access'
 import { message } from './api'
 import { ActivityPage, LaborPage, Requests } from './phase4/planning'
 import { Overview } from './phase4/dashboard'
@@ -30,7 +31,6 @@ function routePage() {
 export function Workforce() {
   const [session, setSession] = useState<Session>()
   const [pending, setPending] = useState(false)
-  const [error, setError] = useState('')
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>()
   const [revision, setRevision] = useState(0)
   const context = useResource(
@@ -64,27 +64,6 @@ export function Workforce() {
     }
   }
 
-  async function signIn(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = event.currentTarget
-    const fields = new FormData(form)
-    const email = String(fields.get('email')).trim()
-    setPending(true)
-    setError('')
-    try {
-      const result = await work<Omit<Session, 'email'>>('/auth/login', '', 'POST', {
-        restaurant: String(fields.get('restaurant')).trim(), email, password: fields.get('password'),
-      })
-      form.reset()
-      setSession({...result, email})
-      setRevision(current => current + 1)
-    } catch (failure) {
-      setError(message(failure))
-    } finally {
-      setPending(false)
-    }
-  }
-
   function signOut() {
     if (!session) return
     void work('/auth/logout', session.access_token, 'POST').catch(() => undefined)
@@ -94,23 +73,10 @@ export function Workforce() {
 
   const restaurant = context.data
   return <>
-    {!session ? <main className="grid min-h-screen place-items-center px-4 py-10">
-      <section className="p-card w-full max-w-md !p-7">
-        <div className="flex items-center gap-3"><Brand /><div><p className="font-semibold text-ink">ShiftSync</p><p className="text-xs text-muted">Restaurant workforce</p></div></div>
-        <h1 className="mb-5 mt-7 text-2xl font-semibold">Sign in to your workspace</h1>
-        <form onSubmit={signIn} className="grid gap-4">
-          <label className="label">Restaurant slug<input className="field" name="restaurant" autoComplete="organization" defaultValue="urban-kitchen" required /></label>
-          <label className="label">Email<input className="field" name="email" type="email" autoComplete="username" required /></label>
-          <label className="label">Password<input className="field" name="password" type="password" autoComplete="current-password" required /></label>
-          <ErrorNote>{error}</ErrorNote>
-          <Button disabled={pending}>{pending ? 'Signing in…' : 'Sign in'}</Button>
-        </form>
-        <div className="mt-6 flex flex-wrap gap-x-4 gap-y-2 border-t border-line pt-4 text-sm">
-          <a className="font-semibold text-forest hover:underline" href="/?view=directory">Manager token sign-in</a>
-          <a className="font-semibold text-forest hover:underline" href="/?view=employee">Employee token sign-in</a>
-        </div>
-      </section>
-    </main> : !restaurant ? <main className="mx-auto max-w-xl px-4 py-12">
+    {!session ? <WorkspaceAccess onSession={result => {
+      setSession(result)
+      setRevision(current => current + 1)
+    }} /> : !restaurant ? <main className="mx-auto max-w-xl px-4 py-12">
       {context.error ? <><ErrorNote retry={() => setRevision(current => current + 1)}>{context.error}</ErrorNote><Button className="mt-4" variant="outline" onClick={signOut}>Sign out</Button></> : <Loading />}
     </main> : restaurant.role === 'manager' ?
       <ManagerWorkspace session={session} context={restaurant} revision={revision} reload={() => setRevision(current => current + 1)} busy={pending} mutate={mutate} notify={notify} signOut={signOut} /> :
@@ -213,7 +179,20 @@ function ManagerWorkspace({session, context, revision, reload, busy, mutate, not
         </div>
         <ErrorNote retry={reload}>{read.error}</ErrorNote>
         {read.loading && <Loading />}
-        {props && data && page.id === 'overview' && <Overview data={data} today={today} schedule={schedule} report={validation.data} todayReport={todaySchedule?.id === schedule?.id ? validation.data : todayValidation.data} go={go} />}
+        {props && data && page.id === 'overview' && <>
+          {!data.schedules.length && <section className="p-card mb-5">
+            <h2 className="font-semibold text-forest">Getting started</h2>
+            <p className="mt-1 text-sm text-muted">Workspace slug <strong>{data.restaurant.slug}</strong>. Keep it for your next login.</p>
+            <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm">
+              <li><button className="text-forest hover:underline" onClick={() => go('settings')}>Configure restaurant settings, budget and staffing</button></li>
+              <li><button className="text-forest hover:underline" onClick={() => go('employees')}>Add employees</button>{data.employees.length > 0 && ' ✓'}</li>
+              <li><button className="text-forest hover:underline" onClick={() => go('employees')}>Set employee availability</button></li>
+              <li><button className="text-forest hover:underline" onClick={() => go('settings')}>Connect Claude</button> (optional)</li>
+              <li><button className="text-forest hover:underline" onClick={() => go('schedule')}>Create your first schedule</button></li>
+            </ol>
+          </section>}
+          <Overview data={data} today={today} schedule={schedule} report={validation.data} todayReport={todaySchedule?.id === schedule?.id ? validation.data : todayValidation.data} go={go} />
+        </>}
         {props && page.id === 'schedule' && <WeeklySchedule {...props} report={validation.data} reportLoading={validation.loading} reportError={validation.error} go={go} />}
         {data && page.id === 'employees' && <Team data={data} token={token} revision={revision} mutate={mutate} busy={busy} selectedId={employee} select={setEmployee} />}
         {props && page.id === 'requests' && <Requests {...props} />}
