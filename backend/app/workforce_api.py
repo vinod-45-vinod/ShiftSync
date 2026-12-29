@@ -5,6 +5,10 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import delete
 from sqlalchemy.orm import sessionmaker
 
+from app.self_service import (
+    InvitationClaim, Registration, claim_invitation, connector_status,
+    invite_employee, register, revoke_connector, rotate_connector,
+)
 from app.workforce import WorkforceService
 from app.workforce_auth import DomainError, actor_for_token, login, token_digest
 from app.workforce_models import LoginSession
@@ -16,7 +20,7 @@ from app.workforce_schemas import (
 )
 
 
-def workforce_router(sessions: sessionmaker) -> APIRouter:
+def workforce_router(sessions: sessionmaker, mcp_url: str = "") -> APIRouter:
     router = APIRouter(prefix="/api/workforce", tags=["Workforce"])
     bearer = HTTPBearer(auto_error=False)
 
@@ -28,6 +32,33 @@ def workforce_router(sessions: sessionmaker) -> APIRouter:
             yield WorkforceService(session, actor)
 
     scoped = Depends(service, scope="function")
+
+    @router.post("/auth/register", status_code=201)
+    def sign_up(body: Registration, response: Response) -> dict:
+        response.headers["Cache-Control"] = "no-store"
+        with sessions.begin() as session:
+            return register(session, body)
+
+    @router.post("/auth/invitation")
+    def accept_invitation(body: InvitationClaim, response: Response) -> dict:
+        response.headers["Cache-Control"] = "no-store"
+        with sessions.begin() as session:
+            return claim_invitation(session, body)
+
+    @router.get("/connector")
+    def connector(response: Response, app: WorkforceService = scoped) -> dict:
+        response.headers["Cache-Control"] = "no-store"
+        return {"url": mcp_url, **connector_status(app)}
+
+    @router.post("/connector")
+    def issue_connector(response: Response, app: WorkforceService = scoped) -> dict:
+        response.headers["Cache-Control"] = "no-store"
+        return rotate_connector(app)
+
+    @router.delete("/connector", status_code=204)
+    def delete_connector(app: WorkforceService = scoped) -> Response:
+        revoke_connector(app)
+        return Response(status_code=204)
 
     @router.post("/auth/login")
     def sign_in(body: Login, response: Response) -> AuthSession:
@@ -94,6 +125,11 @@ def workforce_router(sessions: sessionmaker) -> APIRouter:
     def employee_password(employee_id: int, body: Password, app: WorkforceService = scoped) -> Response:
         app.set_employee_password(employee_id, body.password.get_secret_value())
         return Response(status_code=204)
+
+    @router.post("/employees/{employee_id}/invitation", status_code=201)
+    def employee_invitation(employee_id: int, response: Response, app: WorkforceService = scoped) -> dict:
+        response.headers["Cache-Control"] = "no-store"
+        return invite_employee(app, employee_id)
 
     @router.get("/employees/{employee_id}/availability")
     def availability(employee_id: int, app: WorkforceService = scoped) -> list[AvailabilityInput]:

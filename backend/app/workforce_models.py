@@ -41,6 +41,28 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(254))
     role: Mapped[str] = mapped_column(String(20))
     password_hash: Mapped[str] = mapped_column(String(180))
+    display_name: Mapped[str | None] = mapped_column(String(100))
+
+
+class ConnectorCredential(Base):
+    __tablename__ = "connector_credentials"
+
+    restaurant_id: Mapped[int] = mapped_column(ForeignKey("restaurants.id"), primary_key=True)
+    token_digest: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class EmployeeInvitation(Base):
+    __tablename__ = "employee_invitations"
+    __table_args__ = (
+        ForeignKeyConstraint(["restaurant_id", "employee_id"], ["employees.restaurant_id", "employees.id"]),
+    )
+
+    employee_id: Mapped[int] = mapped_column(primary_key=True)
+    restaurant_id: Mapped[int]
+    token_digest: Mapped[str] = mapped_column(String(64), unique=True)
+    email: Mapped[str] = mapped_column(String(254))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class LoginSession(Base):

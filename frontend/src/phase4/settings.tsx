@@ -1,9 +1,58 @@
 import { useState, type FormEvent } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { Button } from '../components/ui/button'
+import { mcpEndpoint } from '../api'
 import { roleName, roles, useRead, weekdays, work, type ManagerData, type Mutate, type Staffing } from './data'
 import { minorFactor, toMinor } from './time'
-import { Empty, ErrorNote, Loading, Section, Setup } from './ui'
+import { Empty, ErrorNote, Loading, Section } from './ui'
+
+type ConnectorStatus = { url: string; active: boolean; expires_at: string | null }
+
+function ConnectClaude({token, revision, busy, mutate, notify}: {
+  token: string; revision: number; busy: boolean; mutate: Mutate;
+  notify: (text: string, error?: boolean) => void;
+}) {
+  const connection = useRead<ConnectorStatus>('/connector', token, revision)
+  const [key, setKey] = useState('')
+  const url = connection.data?.url || mcpEndpoint()
+  async function copy(value: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(value)
+      notify(label + ' copied.')
+    } catch { notify('Select and copy the value manually.', true) }
+  }
+  return <div className="grid gap-3 text-sm">
+    {connection.error && <ErrorNote>{connection.error}</ErrorNote>}
+    <div className="flex gap-2">
+      <input className="field font-mono" aria-label="MCP endpoint URL" readOnly value={url} onFocus={event => event.currentTarget.select()} />
+      <Button variant="outline" onClick={() => void copy(url, 'MCP URL')}>Copy URL</Button>
+    </div>
+    {!url.startsWith('https://') && <p className="text-muted">Claude requires a publicly reachable HTTPS endpoint.</p>}
+    {connection.loading ? <Loading /> : connection.data && <>
+      {connection.data.active && <p>Active key expires {new Date(connection.data.expires_at!).toLocaleDateString()}.</p>}
+      <div className="flex flex-wrap gap-2">
+        <Button disabled={busy} onClick={() => void mutate('Connector key created.', async () => {
+          const issued = await work<{token: string}>('/connector', token, 'POST')
+          setKey(issued.token)
+        })}>{connection.data.active ? 'Replace key' : 'Generate key'}</Button>
+        {connection.data.active && <Button variant="outline" disabled={busy} onClick={() => void mutate('Connector key revoked.', async () => {
+          await work('/connector', token, 'DELETE')
+          setKey('')
+        })}>Revoke key</Button>}
+      </div>
+    </>}
+    {key && <div className="grid gap-2">
+      <p>Copy this key now. It is shown only after generation.</p>
+      <div className="flex gap-2"><input className="field font-mono" aria-label="Claude API key" readOnly value={key} onFocus={event => event.currentTarget.select()} />
+        <Button variant="outline" onClick={() => void copy(key, 'API key')}>Copy key</Button></div>
+    </div>}
+    <ol className="list-decimal space-y-1 pl-5 text-muted">
+      <li>In Claude, open Connectors and add a custom Web connector using the MCP URL above.</li>
+      <li>Choose API key and Authorization: Bearer. Paste the key shown here, then enable ShiftSync in a chat.</li>
+      <li>Try “Use ShiftSync to list my employees” or “Read my staffing requirements and prepare a weekly schedule draft for review.”</li>
+    </ol>
+  </div>
+}
 
 export function Settings({data, token, revision, mutate, busy, go, notify}: {
   data: ManagerData; token: string; revision: number; mutate: Mutate; busy: boolean;
@@ -66,7 +115,7 @@ export function Settings({data, token, revision, mutate, busy, go, notify}: {
             <div className="p-row"><dt>Maximum shift</dt><dd>24 hours</dd></div>
           </dl><Button variant="outline" className="mt-4" onClick={() => go('employees')}>Manage employee limits</Button>
         </Section>
-        <Section title="MCP connection"><Setup notify={notify} /></Section>
+        <Section title="Connect Claude"><ConnectClaude token={token} revision={revision} busy={busy} mutate={mutate} notify={notify} /></Section>
       </div>
     </div>
     <Section title="Staffing requirements" action={<Button variant="outline" onClick={() => setAdding(!adding)}><Plus className="size-4" />{adding ? 'Close form' : 'Add requirement'}</Button>}>

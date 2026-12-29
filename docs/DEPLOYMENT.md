@@ -1,6 +1,22 @@
 # Phase 7 deployment
 
-Source repository: [vinod-45-vinod/ShiftSync](https://github.com/vinod-45-vinod/ShiftSync). The public frontend, API, and MCP URLs are pending verification. Copy them from the hosting dashboards after deployment.
+Source repository: [vinod-45-vinod/ShiftSync](https://github.com/vinod-45-vinod/ShiftSync).
+
+The initial Render deployment used commit `c969791` and the free Docker web service. On 29 December 2026, the [Render-hosted workspace](https://shiftsync-jhrm.onrender.com/) opened to the sign-in page, and [readiness](https://shiftsync-jhrm.onrender.com/health/ready) returned `{"status":"ready"}` with Supabase configured. The MCP URL is `https://shiftsync-jhrm.onrender.com/mcp`. Authenticated MCP calls, Claude onboarding, and the separate Vercel deployment are pending verification.
+
+## Upgrade an existing deployment
+
+1. Back up the production PostgreSQL application schema before pushing or triggering a build. Use a private Supabase backup or run the commands below from an authorized terminal with PostgreSQL client tools. Use the project's **Session pooler** host and role from Supabase **Connect**. Store the archive outside Git and shared folders. The command prompts for the password without placing it on the command line.
+
+   ```powershell
+   $env:PGSSLMODE = "require"
+   pg_dump --host YOUR_SESSION_POOLER_HOST --port 5432 --username postgres.YOUR_PROJECT_REF --password --dbname postgres --schema public --format custom --file PRIVATE_BACKUP_PATH
+   pg_restore --list PRIVATE_BACKUP_PATH
+   ```
+
+2. Require a successful dump and confirm the archive contains the application schema and data, including `alembic_version`, `restaurants`, `users`, `employees` and `schedules`. Test a restore in a disposable PostgreSQL database when available. Keep the private backup through verification.
+3. Push the verified revision to the existing repository and manually deploy the same Render service. Startup applies additive `0005_self_service`; the legacy demo restaurant and accounts are retained.
+4. Verify readiness, the new landing page, two empty registrations, invitation redemption, and customer bearer authentication from a real Claude chat. Confirm the evaluator manager and employee logins before sharing them. The Docker service already serves the app and API from one hostname.
 
 ## 1. Update the existing GitHub repository
 
@@ -8,7 +24,7 @@ From Windows CMD at the repository root, review the changes and check the index 
 
 ```bat
 git status --short
-git add .gitignore .env.example README.md backend docs frontend render.yaml
+git add .gitignore README.md backend docs frontend
 git diff --cached --check
 git diff --cached --name-only
 git commit -m "Prepare ShiftSync for Supabase, Render and Vercel"

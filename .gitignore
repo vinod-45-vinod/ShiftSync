@@ -3,6 +3,11 @@
 !.env.example
 !backend/.env.production.example
 .envrc
+.pgpass
+pgpass.conf
+.mcp.local.json
+credentials.local.json
+secrets.local.json
 .venv/
 __pycache__/
 .pytest_cache/
@@ -14,8 +19,21 @@ dist/
 *.db-shm
 *.sqlite3
 *.sqlite3-*
+backups/
+*.dump
+*.pgdump
+*.backup
+*.sql.gz
+*-backup.sql
+*.backup.sql
 *.pem
 *.key
 *.log
 playwright-report/
 test-results/
+
+# Local Volopay assignment materials
+/FOUNDER_PITCH.md
+/DEMO_SCRIPT.md
+/BUSINESS_MODEL.md
+/SUBMISSION.md

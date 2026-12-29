@@ -143,7 +143,8 @@ def register_tools(server: FastMCP, service: EmployeeService) -> None:
         token = get_access_token()
         if token is None or scope not in token.scopes:
             raise tool_error(DomainError(f"{scope} scope required.", 403))
-        actor = Actor(service.restaurant_id, "manager", token.client_id, source="mcp")
+        restaurant_id = token.claims.get("restaurant_id", service.restaurant_id)
+        actor = Actor(restaurant_id, "manager", token.client_id, source="mcp")
         try:
             with service.sessions.begin() as session:
                 yield WorkforceService(session, actor)

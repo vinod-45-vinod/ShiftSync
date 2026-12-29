@@ -7,7 +7,7 @@ from app.planning import PlanningService
 from app.schedule_rules import available, evaluate, stored_assignment
 from app.workforce_auth import DomainError, as_utc, encode_password
 from app.workforce_models import (
-    ActivityLog, Availability, EmployeeRequest, LoginSession, ProposedChange, Schedule,
+    ActivityLog, Availability, EmployeeInvitation, EmployeeRequest, LoginSession, ProposedChange, Schedule,
     ShiftAssignment, StaffingRequirement, User, utc_now,
 )
 from app.workforce_schemas import (
@@ -87,6 +87,8 @@ class WorkforceService(PlanningService):
         self.restaurant(lock=True)
         employee = self.employee(employee_id)
         self.ensure_unique_email(data.email, employee_id)
+        if employee.email != data.email:
+            self.session.execute(delete(EmployeeInvitation).where(EmployeeInvitation.employee_id == employee_id))
         for field, value in data.model_dump(mode="json").items():
             setattr(employee, field, value)
         account = self.session.scalar(select(User).where(User.employee_id == employee_id, User.restaurant_id == self.tenant))
@@ -130,6 +132,7 @@ class WorkforceService(PlanningService):
         employee = self.employee(employee_id)
         employee.status = "inactive"
         employee.portal_token_digest = None
+        self.session.execute(delete(EmployeeInvitation).where(EmployeeInvitation.employee_id == employee_id))
         users = select(User.id).where(User.restaurant_id == self.tenant, User.employee_id == employee_id)
         self.session.execute(delete(LoginSession).where(LoginSession.user_id.in_(users)))
         self.audit("deactivate", "employee", employee_id)

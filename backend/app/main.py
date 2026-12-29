@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
+from time import monotonic
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -39,6 +40,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             engine.dispose()
 
     app = FastAPI(title="ShiftSync", lifespan=lifespan)
+    auth_limits = {"register": 8, "login": 40, "invitation": 30}
+    auth_attempts: dict[tuple[str, str], int] = {}
+    auth_window = 0
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(_request: Request, exc: RequestValidationError):
@@ -54,7 +58,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def validate_mcp_origin(request: Request, call_next):
-        if request.url.path.rstrip("/") == "/mcp":
+        nonlocal auth_window
+        path = request.url.path.rstrip("/")
+        action = path.removeprefix("/api/workforce/auth/")
+        if request.method == "POST" and action in auth_limits:
+            window = int(monotonic() // 60)
+            if window != auth_window:
+                auth_attempts.clear()
+                auth_window = window
+            key = (action, request.client.host if request.client else "")
+            attempts = auth_attempts.get(key, 0)
+            if attempts >= auth_limits[action] or (key not in auth_attempts and len(auth_attempts) >= 4096):
+                return JSONResponse(
+                    {"detail": "Too many attempts. Try again in a minute."},
+                    status_code=429, headers={"Retry-After": "60", "Cache-Control": "no-store"},
+                )
+            auth_attempts[key] = attempts + 1
+        if path == "/mcp":
             origin = request.headers.get("origin")
             if origin is not None and origin not in settings.mcp_allowed_origins:
                 return JSONResponse({"detail": "Untrusted MCP origin."}, status_code=403)
@@ -76,7 +96,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         www_redirect=False,
     )
     app.include_router(api_router(settings, service, engine))
-    app.include_router(workforce_router(sessions))
+    mcp_url = f"https://{settings.render_external_hostname}/mcp" if settings.render_external_hostname else ""
+    app.include_router(workforce_router(sessions, mcp_url))
 
     frontend = Path(__file__).resolve().parents[2] / "frontend" / "dist"
     index = frontend / "index.html"

@@ -2,10 +2,12 @@ import logging
 
 from anyio import to_thread
 from fastmcp import FastMCP
+from fastmcp.server.auth import AccessToken
 from fastmcp.server.auth.providers.jwt import StaticTokenVerifier
 from fastmcp.server.dependencies import get_access_token
 from fastmcp.server.middleware import Middleware
 from pydantic import ValidationError
+from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import Settings
@@ -13,20 +15,51 @@ from app.employees import EmployeeService
 from app.mcp_tools import (
     DRAFT_SCOPE, READ_SCOPE, WORKFORCE_DRAFT, WORKFORCE_READ, malformed_tool_input, register_tools,
 )
-from app.workforce_models import ActivityLog
+from app.self_service import CONNECTOR_PREFIX
+from app.workforce_auth import as_utc, token_digest
+from app.workforce_models import ActivityLog, ConnectorCredential, utc_now
 
 logger = logging.getLogger(__name__)
+CONNECTOR_SCOPES = [READ_SCOPE, DRAFT_SCOPE, WORKFORCE_READ, WORKFORCE_DRAFT]
+
+
+class WorkspaceTokenVerifier(StaticTokenVerifier):
+    def __init__(self, tokens, service: EmployeeService):
+        super().__init__(tokens=tokens, required_scopes=[READ_SCOPE])
+        self.service = service
+
+    def lookup(self, digest: str):
+        with self.service.sessions() as session:
+            row = session.scalar(select(ConnectorCredential).where(ConnectorCredential.token_digest == digest))
+            if row is not None and as_utc(row.expires_at) > utc_now():
+                return row.restaurant_id, int(as_utc(row.expires_at).timestamp())
+        return None
+
+    async def verify_token(self, token: str) -> AccessToken | None:
+        legacy = await super().verify_token(token)
+        if legacy is not None:
+            return legacy
+        if not token.startswith(CONNECTOR_PREFIX) or len(token) != len(CONNECTOR_PREFIX) + 64:
+            return None
+        match = await to_thread.run_sync(self.lookup, token_digest(token))
+        if match is None:
+            return None
+        restaurant_id, expiry = match
+        return AccessToken(
+            token=token, client_id="workspace-connector", scopes=CONNECTOR_SCOPES,
+            expires_at=expiry, claims={"restaurant_id": restaurant_id},
+        )
 
 
 class ToolActivity(Middleware):
     def __init__(self, service: EmployeeService):
         self.service = service
 
-    def record(self, actor: str, name: str, entity: str, entity_id: int | None, result: str):
+    def record(self, restaurant_id: int, actor: str, name: str, entity: str, entity_id: int | None, result: str):
         try:
             with self.service.sessions.begin() as session:
                 session.add(ActivityLog(
-                    restaurant_id=self.service.restaurant_id, actor=actor, source="mcp",
+                    restaurant_id=restaurant_id, actor=actor, source="mcp",
                     operation=name[:60], entity=entity, entity_id=entity_id, result=result,
                 ))
         except SQLAlchemyError:
@@ -61,14 +94,15 @@ class ToolActivity(Middleware):
         except ValidationError as exc:
             raise malformed_tool_input() from exc
         finally:
-            await to_thread.run_sync(self.record, token.client_id, name, entity, entity_id, status)
+            restaurant_id = token.claims.get("restaurant_id", self.service.restaurant_id)
+            await to_thread.run_sync(self.record, restaurant_id, token.client_id, name, entity, entity_id, status)
 
 
 def employee_mcp(settings: Settings, service: EmployeeService):
     tokens = {
         settings.mcp_connector_token.get_secret_value(): {
             "client_id": "shiftsync-connector",
-            "scopes": [READ_SCOPE, DRAFT_SCOPE, WORKFORCE_READ, WORKFORCE_DRAFT],
+            "scopes": CONNECTOR_SCOPES,
         }
     }
     if settings.mcp_read_token is not None:
@@ -76,7 +110,7 @@ def employee_mcp(settings: Settings, service: EmployeeService):
             "client_id": "shiftsync-reader",
             "scopes": [READ_SCOPE],
         }
-    auth = StaticTokenVerifier(tokens=tokens, required_scopes=[READ_SCOPE])
+    auth = WorkspaceTokenVerifier(tokens, service)
     server = FastMCP("ShiftSync", auth=auth, mask_error_details=True)
     server.add_middleware(ToolActivity(service))
     register_tools(server, service)

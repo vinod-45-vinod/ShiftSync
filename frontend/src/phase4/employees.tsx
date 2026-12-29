@@ -44,6 +44,7 @@ function EmployeeEditor({employee, token, currency, revision, mutate, busy, clos
 }) {
   const [error, setError] = useState('')
   const [confirm, setConfirm] = useState(false)
+  const [invitation, setInvitation] = useState('')
   const availability = useRead<Availability[]>(employee ? '/employees/' + employee.id + '/availability' : undefined, token, revision)
   const path = '/employees' + (employee ? '/' + employee.id : '')
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -82,6 +83,17 @@ function EmployeeEditor({employee, token, currency, revision, mutate, busy, clos
       {availability.loading ? <Loading /> : availability.error ? <ErrorNote>{availability.error}</ErrorNote> :
         <AvailabilityPanel rules={availability.data ?? []} busy={busy} submit={body =>
           mutate('Availability updated.', () => work<Availability>(path + '/availability', token, 'PUT', body))} />}
+    </Section>}
+    {employee?.status === 'active' && <Section title="Invite employee">
+      <p className="mb-2 text-sm text-muted">Share a single-use link so the employee can set their own password. The link expires in 48 hours.</p>
+      <Button disabled={busy} variant="outline" onClick={() => void mutate('Invitation created.', async () => {
+        const result = await work<{token: string}>(path + '/invitation', token, 'POST')
+        setInvitation(location.origin + '/#invite=' + result.token)
+      })}>{invitation ? 'Replace invitation' : 'Create invitation'}</Button>
+      {invitation && <div className="mt-2 flex gap-2">
+        <input className="field" aria-label="Employee invitation link" readOnly value={invitation} onFocus={event => event.currentTarget.select()} />
+        <Button variant="outline" disabled={busy} onClick={() => void mutate('Invitation link copied.', () => navigator.clipboard.writeText(invitation))}>Copy link</Button>
+      </div>}
     </Section>}
     {employee?.status === 'active' && <form className="grid gap-2" onSubmit={event => {
       event.preventDefault()
