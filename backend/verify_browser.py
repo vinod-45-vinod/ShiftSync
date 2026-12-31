@@ -125,6 +125,7 @@ with TemporaryDirectory() as tmp, socket.socket() as listener:
             print("PASS public signup, manager key generation and employee invitation", flush=True)
             page.goto(origin)
             page.get_by_role("button", name="Try Demo").click()
+            expect(page.get_by_label("Password", exact=True)).to_have_value("manager")
             sign_in(page, MANAGER_EMAIL, manager_password)
             expect(page.get_by_role("heading", name="Operations dashboard")).to_be_visible()
             expect(page.locator(".recharts-responsive-container")).to_be_visible()

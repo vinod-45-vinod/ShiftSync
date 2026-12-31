@@ -62,14 +62,14 @@ export function WorkspaceAccess({onSession}: {onSession: (session: Session) => v
     <section className="p-card w-full max-w-md !p-7">
       <a href="/" className="flex items-center gap-2 font-semibold text-forest"><UtensilsCrossed className="size-5" />ShiftSync</a>
       <h1 className="mb-5 mt-6 text-2xl font-semibold">{invite ? 'Set up your employee login' : signup ? 'Create your restaurant workspace' : demo ? 'Try The Urban Kitchen demo' : 'Sign in to your workspace'}</h1>
-      {demo && <p className="mb-4 text-sm text-muted">Use the evaluator password supplied with the assignment demo. To explore with your own data, create a workspace.</p>}
+      {demo && <p className="mb-4 text-sm text-muted">The demo sign-in details are filled in. Click Sign in to explore The Urban Kitchen.</p>}
       <form key={mode} onSubmit={submit} className="grid gap-4">
         {signup && <label className="label">Your name<input className="field" name="name" autoComplete="name" required maxLength={100} /></label>}
         {!invite && <>
           <label className="label">{signup ? 'Restaurant name' : 'Restaurant slug'}<input className="field" name="restaurant" autoComplete="organization" maxLength={signup ? 120 : 80} defaultValue={signup ? '' : demo ? 'urban-kitchen' : savedRestaurant || query.get('restaurant') || ''} required /></label>
           <label className="label">Email<input className="field" name="email" type="email" autoComplete="username" defaultValue={demo ? 'manager.urban@example.com' : ''} required /></label>
         </>}
-        <label className="label">Password<input className="field" name="password" type="password" autoComplete={signup || invite ? 'new-password' : 'current-password'} minLength={signup || invite ? 12 : 1} maxLength={256} required /></label>
+        <label className="label">Password<input className="field" name="password" type="password" defaultValue={demo && !invite ? 'manager' : ''} autoComplete={signup || invite ? 'new-password' : 'current-password'} minLength={signup || invite ? 12 : 1} maxLength={256} required /></label>
         <ErrorNote>{error}</ErrorNote>
         <Button disabled={busy}>{busy ? 'Please wait' : invite ? 'Create my login' : signup ? 'Create workspace' : 'Sign in'}</Button>
       </form>
