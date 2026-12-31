@@ -51,7 +51,7 @@ Open [local ShiftSync](http://127.0.0.1:8000/). To seed the optional demo, run `
 
 ## Customer and employee setup
 
-1. Choose **Sign Up** and enter your name, email, password and restaurant name. Keep the workspace slug shown in the getting-started section for future logins. The new workspace starts empty. India's timezone and INR are editable defaults.
+1. Choose **Sign Up** and enter your name, email, password and restaurant name. New passwords must be at least six characters. Lowercase-only, uppercase-only, and numbers-only passwords are accepted. Keep the workspace slug shown in the getting-started section for future logins. The new workspace starts empty. India's timezone and INR are editable defaults.
 2. Configure settings and staffing, add and activate employees, and set availability. The schedule can be managed manually from the dashboard.
 3. In an active employee’s details, choose **Create invitation** and copy the link. The employee opens it and sets a password. New invitations supersede prior links. Each link expires in 48 hours and can be used once.
 4. In **Settings → Connect Claude**, copy the MCP URL and generate a workspace key. In Claude open **Connectors**, add a custom Web connector, choose **API key** and **Authorization: Bearer**, and paste the key. Enable it in the chat and ask “Use ShiftSync to list employees in my restaurant.” Keys can be replaced or revoked and expire after 90 days. See [Claude setup](docs/CLAUDE_SETUP.md).

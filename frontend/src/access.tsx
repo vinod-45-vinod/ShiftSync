@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { CalendarDays, ClipboardCheck, UtensilsCrossed, Users } from 'lucide-react'
 import { message } from './api'
 import { Button } from './components/ui/button'
-import { work, type Session } from './phase4/data'
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, work, type Session } from './phase4/data'
 import { ErrorNote } from './phase4/ui'
 
 export function WorkspaceAccess({onSession}: {onSession: (session: Session) => void}) {
@@ -69,7 +69,7 @@ export function WorkspaceAccess({onSession}: {onSession: (session: Session) => v
           <label className="label">{signup ? 'Restaurant name' : 'Restaurant slug'}<input className="field" name="restaurant" autoComplete="organization" maxLength={signup ? 120 : 80} defaultValue={signup ? '' : demo ? 'urban-kitchen' : savedRestaurant || query.get('restaurant') || ''} required /></label>
           <label className="label">Email<input className="field" name="email" type="email" autoComplete="username" defaultValue={demo ? 'manager.urban@example.com' : ''} required /></label>
         </>}
-        <label className="label">Password<input className="field" name="password" type="password" defaultValue={demo && !invite ? 'manager' : ''} autoComplete={signup || invite ? 'new-password' : 'current-password'} minLength={signup || invite ? 12 : 1} maxLength={256} required /></label>
+        <label className="label">Password<input className="field" name="password" type="password" defaultValue={demo && !invite ? 'manager' : ''} autoComplete={signup || invite ? 'new-password' : 'current-password'} minLength={signup || invite ? PASSWORD_MIN_LENGTH : 1} maxLength={PASSWORD_MAX_LENGTH} required /></label>
         <ErrorNote>{error}</ErrorNote>
         <Button disabled={busy}>{busy ? 'Please wait' : invite ? 'Create my login' : signup ? 'Create workspace' : 'Sign in'}</Button>
       </form>

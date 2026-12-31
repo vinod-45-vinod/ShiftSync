@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { ApiError, message, request } from '../api'
 
 export const API = '/api/workforce'
+export const PASSWORD_MIN_LENGTH = 6
+export const PASSWORD_MAX_LENGTH = 256
 export const roles = {
   chef: 'Chef', server: 'Server', cashier: 'Cashier', cleaner: 'Cleaner',
   cook: 'Cook', host: 'Host', bartender: 'Bartender', dishwasher: 'Dishwasher',

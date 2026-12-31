@@ -11,7 +11,7 @@ from app.workforce_models import ConnectorCredential, EmployeeInvitation, utc_no
 from test_mcp_http import initialize, mcp_headers, rpc
 
 API = "/api/workforce"
-PASSWORD = "fictional-test-password"
+PASSWORD = "bistro"
 
 
 def auth(token):
@@ -19,10 +19,12 @@ def auth(token):
 
 
 def workspace(client, email):
-    response = client.post(f"{API}/auth/register", json={
+    body = {
         "name": "Test Owner", "restaurant_name": "Independent Kitchen",
         "email": email, "password": PASSWORD,
-    })
+    }
+    assert client.post(f"{API}/auth/register", json={**body, "password": PASSWORD[:-1]}).status_code == 422
+    response = client.post(f"{API}/auth/register", json=body)
     assert response.status_code == 201, response.text
     data = response.json()
     headers = auth(data["access_token"])
@@ -123,8 +125,8 @@ def test_employee_invitation_lifecycle(settings, monkeypatch):
             assert response.headers["Cache-Control"] == "no-store"
             return response.json()["token"]
 
-        def claim(token):
-            return client.post(f"{API}/auth/invitation", json={"token": token, "password": PASSWORD})
+        def claim(token, password=PASSWORD):
+            return client.post(f"{API}/auth/invitation", json={"token": token, "password": password})
 
         replaced = invite()
         expired = invite()
@@ -137,7 +139,8 @@ def test_employee_invitation_lifecycle(settings, monkeypatch):
             engine.dispose()
         assert claim(expired).status_code == 410
         token = invite()
-        result = claim(token)
+        assert claim(token, PASSWORD[:-1]).status_code == 422
+        result = claim(token, "BISTRO")
         assert result.status_code == 200, result.text
         session = result.json()
         assert session["role"] == "employee"
@@ -149,5 +152,11 @@ def test_employee_invitation_lifecycle(settings, monkeypatch):
         assert claim(token).status_code == 410
         assert client.post(path + "/invitation", headers=manager).status_code == 409
         assert client.post(f"{API}/auth/login", json={
-            "restaurant": slug, "email": employee["email"], "password": PASSWORD,
+            "restaurant": slug, "email": employee["email"], "password": "BISTRO",
+        }).status_code == 200
+        reset_path = path + "/password"
+        assert client.put(reset_path, headers=manager, json={"password": "short"}).status_code == 422
+        assert client.put(reset_path, headers=manager, json={"password": "456789"}).status_code == 204
+        assert client.post(f"{API}/auth/login", json={
+            "restaurant": slug, "email": employee["email"], "password": "456789",
         }).status_code == 200

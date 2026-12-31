@@ -10,6 +10,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.config import Settings
 from app.seed_demo import current_monday, seed
+from app.workforce_schemas import PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH
 
 DEPLOY_LOCK = 94310628
 
@@ -19,8 +20,8 @@ def main() -> None:
     password = os.environ.get("DEMO_MANAGER_PASSWORD")
     employee_password = os.environ.get("DEMO_EMPLOYEE_PASSWORD")
     for name, value in (("DEMO_MANAGER_PASSWORD", password), ("DEMO_EMPLOYEE_PASSWORD", employee_password)):
-        if value and not 12 <= len(value) <= 256:
-            raise SystemExit(f"{name} must be 12-256 characters.")
+        if value and not PASSWORD_MIN_LENGTH <= len(value) <= PASSWORD_MAX_LENGTH:
+            raise SystemExit(f"{name} must be {PASSWORD_MIN_LENGTH}-{PASSWORD_MAX_LENGTH} characters.")
     if employee_password and (not password or password == employee_password):
         raise SystemExit("Set a distinct DEMO_MANAGER_PASSWORD when seeding the employee login.")
 

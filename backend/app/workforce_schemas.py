@@ -8,6 +8,8 @@ from app.employees import EmployeeDetails, EmployeeRecord, JobRole
 
 Money = Annotated[int, Field(ge=0, le=1_000_000_000)]
 Version = Annotated[int, Field(ge=1)]
+PASSWORD_MIN_LENGTH = 6
+PASSWORD_MAX_LENGTH = 256
 
 
 def stored_utc(value: datetime) -> datetime:
@@ -24,11 +26,11 @@ class Input(BaseModel):
 class Login(Input):
     restaurant: str = Field(min_length=1, max_length=80)
     email: EmailStr
-    password: SecretStr = Field(min_length=1, max_length=256)
+    password: SecretStr = Field(min_length=1, max_length=PASSWORD_MAX_LENGTH)
 
 
 class Password(Input):
-    password: SecretStr = Field(min_length=12, max_length=256)
+    password: SecretStr = Field(min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)
 
 
 class AuthSession(BaseModel):

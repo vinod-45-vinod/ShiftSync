@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Search, UserPlus } from 'lucide-react'
 import { Button } from '../components/ui/button'
-import { roleName, roles, useRead, weekdays, work, type Availability, type Employee, type ManagerData, type Mutate } from './data'
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, roleName, roles, useRead, weekdays, work, type Availability, type Employee, type ManagerData, type Mutate } from './data'
 import { money, minorFactor, toMinor } from './time'
 import { Empty, ErrorNote, Loading, Section, Sheet, Status } from './ui'
 
@@ -105,7 +105,7 @@ function EmployeeEditor({employee, token, currency, revision, mutate, busy, clos
         return true
       })
     }}>
-      <label className="label">Employee portal password<input className="field" type="password" name="password" required minLength={12} maxLength={256} autoComplete="new-password" /></label>
+      <label className="label">Employee portal password<input className="field" type="password" name="password" required minLength={PASSWORD_MIN_LENGTH} maxLength={PASSWORD_MAX_LENGTH} autoComplete="new-password" /></label>
       <div><Button disabled={busy} variant="outline">Set portal password</Button></div>
     </form>}
     {employee && employee.status !== 'inactive' && <div className="border-t border-line pt-4">

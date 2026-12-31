@@ -15,7 +15,10 @@ from app.employees import Employee, JobRole
 from app.workforce import WorkforceService
 from app.workforce_auth import Actor, encode_password
 from app.workforce_models import EmployeeRequest, Restaurant, Schedule, User
-from app.workforce_schemas import AssignmentInput, AvailabilityInput, Draft, EmployeeProfile, StaffingInput, SwapInput
+from app.workforce_schemas import (
+    PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, AssignmentInput, AvailabilityInput,
+    Draft, EmployeeProfile, StaffingInput, SwapInput,
+)
 
 ROSTER = {
     JobRole.CHEF: [("Asha Rao", 265), ("Vikram Bhat", 250), ("Meera Pai", 240), ("Kabir Shah", 225)],
@@ -125,8 +128,12 @@ if __name__ == "__main__":
     args = parser.parse_args()
     manager_password = getpass("Choose a demo manager password: ") if args.prompt else os.environ.get("DEMO_MANAGER_PASSWORD", "")
     employee_password = os.environ.get("DEMO_EMPLOYEE_PASSWORD")
-    if not 12 <= len(manager_password) <= 256 or employee_password and not 12 <= len(employee_password) <= 256:
-        parser.error("Set DEMO_MANAGER_PASSWORD and, optionally, DEMO_EMPLOYEE_PASSWORD to 12–256 characters.")
+    passwords = (manager_password, employee_password) if employee_password else (manager_password,)
+    if any(not PASSWORD_MIN_LENGTH <= len(password) <= PASSWORD_MAX_LENGTH for password in passwords):
+        parser.error(
+            "Set DEMO_MANAGER_PASSWORD and, optionally, DEMO_EMPLOYEE_PASSWORD "
+            f"to {PASSWORD_MIN_LENGTH}-{PASSWORD_MAX_LENGTH} characters."
+        )
     engine = create_engine(Settings().database_url)
     try:
         added = seed(sessionmaker(engine), args.week_start, manager_password, employee_password)
