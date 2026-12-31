@@ -65,3 +65,23 @@ def test_split_deployment_bootstrap_and_cors(settings, monkeypatch):
             assert response.status_code == 200, response.text
             assert response.headers["Access-Control-Allow-Origin"] == origin
             assert response.json()["role"] == role
+
+        manager_login = {"restaurant": "urban-kitchen", "email": MANAGER_EMAIL}
+        previous = client.post(login, json={**manager_login, "password": passwords[MANAGER_EMAIL]}).json()
+        previous_auth = {"Authorization": f"Bearer {previous['access_token']}"}
+        schedules_path = "/api/workforce/schedules"
+        schedules = client.get(schedules_path, headers=previous_auth).json()
+        assert schedules
+
+        monkeypatch.setenv("DEMO_MANAGER_PASSWORD", "manager")
+        bootstrap()
+        assert client.get(schedules_path, headers=previous_auth).status_code == 401
+        assert client.post(login, json={**manager_login, "password": passwords[MANAGER_EMAIL]}).status_code == 401
+        updated = client.post(login, json={**manager_login, "password": "manager"})
+        assert updated.status_code == 200, updated.text
+        updated_auth = {"Authorization": f"Bearer {updated.json()['access_token']}"}
+        bootstrap()
+        assert client.get(schedules_path, headers=updated_auth).json() == schedules
+        assert client.post(login, json={
+            "restaurant": "urban-kitchen", "email": EMPLOYEE_EMAIL, "password": passwords[EMPLOYEE_EMAIL],
+        }).status_code == 200

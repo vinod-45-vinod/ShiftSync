@@ -7,14 +7,14 @@ from collections import defaultdict
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, delete, select
 from sqlalchemy.orm import sessionmaker
 
 from app.config import Settings
 from app.employees import Employee, JobRole
 from app.workforce import WorkforceService
-from app.workforce_auth import Actor, encode_password
-from app.workforce_models import EmployeeRequest, Restaurant, Schedule, User
+from app.workforce_auth import Actor, encode_password, verify_password
+from app.workforce_models import EmployeeRequest, LoginSession, Restaurant, Schedule, User
 from app.workforce_schemas import (
     PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, AssignmentInput, AvailabilityInput,
     Draft, EmployeeProfile, StaffingInput, SwapInput,
@@ -44,6 +44,9 @@ def seed(sessions, week: date, manager_password: str, employee_password: str | N
         app = WorkforceService(session, Actor(restaurant.id, "manager", "demo-seed"))
         manager = session.scalar(select(User).where(User.restaurant_id == restaurant.id, User.email == MANAGER_EMAIL))
         if once and manager is not None:
+            if manager.role == "manager" and not verify_password(manager_password, manager.password_hash):
+                manager.password_hash = encode_password(manager_password)
+                session.execute(delete(LoginSession).where(LoginSession.user_id == manager.id))
             return False
         if manager is None:
             session.add(User(
