@@ -96,6 +96,7 @@ export function Workforce() {
     setPending(true)
     try {
       await work('/auth/logout', session.access_token ?? '', 'POST')
+      history.replaceState(null, '', '/')
       setSession(undefined)
       setNotice(undefined)
     } catch (failure) {
