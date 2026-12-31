@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Activity, Bell, CalendarDays, ClipboardList, LayoutGrid, LogOut, Menu, Settings as SettingsIcon, Users, UtensilsCrossed, Wallet, X } from 'lucide-react'
 import { Button } from './components/ui/button'
 import { WorkspaceAccess } from './access'
-import { message } from './api'
+import { ApiError, message } from './api'
 import { ActivityPage, LaborPage, Requests } from './phase4/planning'
 import { Overview } from './phase4/dashboard'
 import { Team } from './phase4/employees'
@@ -10,7 +10,7 @@ import { EmployeeWorkspace } from './phase4/portal'
 import { WeeklySchedule } from './phase4/schedule'
 import { Settings } from './phase4/settings'
 import { managerData, useRead, useResource, work, workspaceContext, type Context, type Mutate, type Report, type Session } from './phase4/data'
-import { dayIn, dayLabel, monday } from './phase4/time'
+import { dayIn, dayLabel, monday, rememberWorkspaceView, weekFromUrl } from './phase4/time'
 import { ErrorNote, Loading, Toast } from './phase4/ui'
 
 const pages = [
@@ -30,22 +30,49 @@ function routePage() {
 
 export function Workforce() {
   const [session, setSession] = useState<Session>()
+  const [checkingSession, setCheckingSession] = useState(() => !new URLSearchParams(location.hash.slice(1)).has('invite'))
+  const [restoreError, setRestoreError] = useState('')
+  const [restoreAttempt, setRestoreAttempt] = useState(0)
   const [pending, setPending] = useState(false)
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>()
   const [revision, setRevision] = useState(0)
   const context = useResource(
-    session?.access_token ?? '', signal => workspaceContext(session!, signal), revision,
+    session?.expires_at ?? '', signal => workspaceContext(session!, signal), revision,
   )
   const notify = useCallback((text: string, error = false) => setNotice({text, error}), [])
   const dismiss = useCallback(() => setNotice(undefined), [])
 
+  useEffect(() => {
+    if (new URLSearchParams(location.hash.slice(1)).has('invite')) return
+    const controller = new AbortController()
+    setCheckingSession(true)
+    setRestoreError('')
+    void work<Session>('/auth/session', '', 'GET', undefined, controller.signal)
+      .then(result => {
+        if (!controller.signal.aborted) {
+          rememberWorkspaceView({})
+          setSession(result)
+        }
+      })
+      .catch(failure => {
+        if (!controller.signal.aborted && !(failure instanceof ApiError && failure.status === 401)) {
+          setRestoreError(message(failure))
+        }
+      })
+      .finally(() => { if (!controller.signal.aborted) setCheckingSession(false) })
+    return () => controller.abort()
+  }, [restoreAttempt])
+
   useEffect(() => { document.title = 'Workforce · ShiftSync' }, [])
   useEffect(() => {
     if (!session) return
+    const remainingMs = session.expires_in === undefined
+      ? Date.parse(session.expires_at) - Date.now()
+      : session.expires_in * 1000
     const timer = window.setTimeout(() => {
       setSession(undefined)
       notify('Your session expired. Please sign in again.', true)
-    }, Math.max(0, Date.parse(session.expires_at) - Date.now()))
+    }, Math.max(0, remainingMs))
     return () => window.clearTimeout(timer)
   }, [session, notify])
 
@@ -64,16 +91,26 @@ export function Workforce() {
     }
   }
 
-  function signOut() {
+  async function signOut() {
     if (!session) return
-    void work('/auth/logout', session.access_token, 'POST').catch(() => undefined)
-    setSession(undefined)
-    setNotice(undefined)
+    setPending(true)
+    try {
+      await work('/auth/logout', session.access_token ?? '', 'POST')
+      setSession(undefined)
+      setNotice(undefined)
+    } catch (failure) {
+      notify(message(failure), true)
+    } finally {
+      setPending(false)
+    }
   }
 
   const restaurant = context.data
   return <>
-    {!session ? <WorkspaceAccess onSession={result => {
+    {checkingSession ? <main className="mx-auto max-w-xl px-4 py-12"><Loading /></main>
+    : restoreError ? <main className="mx-auto max-w-xl px-4 py-12"><ErrorNote retry={() => setRestoreAttempt(attempt => attempt + 1)}>{restoreError}</ErrorNote></main>
+    : !session ? <WorkspaceAccess onSession={result => {
+      rememberWorkspaceView({})
       setSession(result)
       setRevision(current => current + 1)
     }} /> : !restaurant ? <main className="mx-auto max-w-xl px-4 py-12">
@@ -96,9 +133,9 @@ function ManagerWorkspace({session, context, revision, reload, busy, mutate, not
   const [page, setPage] = useState(routePage)
   const [drawer, setDrawer] = useState(false)
   const [notifications, setNotifications] = useState(false)
-  const [week, setWeek] = useState<string>()
+  const [week, setWeek] = useState(weekFromUrl)
   const [employee, setEmployee] = useState<number | 'new'>()
-  const token = session.access_token
+  const token = session.access_token ?? ''
   const read = useResource('manager-workspace', signal => managerData(token, signal), revision, 15000)
   const data = read.data
   const today = dayIn(Date.now(), context.timezone_name)
@@ -115,7 +152,7 @@ function ManagerWorkspace({session, context, revision, reload, busy, mutate, not
   const initials = session.email.slice(0, 2).toUpperCase()
 
   useEffect(() => {
-    const onHistory = () => { setPage(routePage()); setDrawer(false); setNotifications(false) }
+    const onHistory = () => { setPage(routePage()); setWeek(weekFromUrl()); setDrawer(false); setNotifications(false) }
     const onEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { setDrawer(false); setNotifications(false) }
     }
@@ -129,14 +166,19 @@ function ManagerWorkspace({session, context, revision, reload, busy, mutate, not
 
   function go(id: string) {
     const target = pages.find(candidate => candidate.id === id) ?? pages[0]
-    if (target.id !== page.id) history.pushState(null, '', '/?view=workforce&page=' + target.id)
+    if (target.id !== page.id) rememberWorkspaceView({page: target.id}, true)
     setPage(target)
     setDrawer(false)
     setNotifications(false)
     setEmployee(undefined)
   }
 
-  const props = data && {data, token, revision, schedule, week: selectedWeek, today: currentWeek, onWeek: setWeek, mutate, busy}
+  function changeWeek(value: string) {
+    rememberWorkspaceView({week: value})
+    setWeek(value)
+  }
+
+  const props = data && {data, token, revision, schedule, week: selectedWeek, today: currentWeek, onWeek: changeWeek, mutate, busy}
   const menu = <nav className="space-y-1" aria-label="Manager navigation">{pages.map(({id, short, Icon}) =>
     <button key={id} type="button" title={short} aria-current={page.id === id ? 'page' : undefined}
       className={'p-nav ' + (page.id === id ? 'p-nav-active' : '')} onClick={() => go(id)}>

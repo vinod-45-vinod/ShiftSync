@@ -1,5 +1,7 @@
 # ShiftSync architecture
 
+Browser sign-in stores the opaque workforce session in an HttpOnly cookie restricted to the workforce API. HTTPS deployments set Secure. The frontend validates the session on reload and keeps the selected view and week in the URL. The browser request header is required to use cookie credentials, and separately hosted frontends must be in the configured CORS allowlist. API clients can still use bearer authentication. Polling workspace views refresh on tab focus and visibility changes.
+
 Self-service registration creates a restaurant and its manager atomically. Each workspace gets a distinct slug and starts without seeded workforce data. A manager may generate one restaurant-scoped Claude bearer credential, valid for 90 days and replaceable or revocable from Settings. Employee invitations preserve the intended profile and email, expire after 48 hours and are claimed in the same transaction that creates the employee account. Credentials and invitations persist as digests. The original configured connector remains scoped to the demo for backward compatibility.
 
 Use a modular monolith. FastAPI and FastMCP call the same employee service. SQLAlchemy manages request-level transactions and PostgreSQL persists employee records. Alembic owns schema history. SQLite is an explicit local smoke-test option. Create the database schema before starting the server.

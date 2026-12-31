@@ -17,6 +17,18 @@ export const addDays = (day: string, days: number) => new Date(Date.parse(day + 
 export function monday(day: string) {
   return addDays(day, -((new Date(day + 'T00:00:00Z').getUTCDay() + 6) % 7))
 }
+export function weekFromUrl() {
+  const week = new URLSearchParams(location.search).get('week')
+  if (week && /^\d{4}-\d{2}-\d{2}$/.test(week) && Number.isFinite(Date.parse(week)) && monday(week) === week) return week
+}
+
+export function rememberWorkspaceView(values: Record<string, string>, push = false) {
+  const url = new URL(location.href)
+  url.searchParams.set('view', 'workforce')
+  for (const [key, value] of Object.entries(values)) url.searchParams.set(key, value)
+  if (push) history.pushState(null, '', url)
+  else history.replaceState(null, '', url)
+}
 export const weekDays = (week: string) => Array.from({ length: 7 }, (_, index) => addDays(week, index))
 export const dayLabel = (day: string, options?: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-IN', {
   timeZone: 'UTC', ...(options ?? { day: 'numeric', month: 'short' }),

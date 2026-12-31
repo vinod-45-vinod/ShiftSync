@@ -15,7 +15,7 @@ from app.api import api_router
 from app.config import Settings
 from app.employees import EmployeeService
 from app.mcp_server import employee_mcp
-from app.workforce_api import workforce_router
+from app.workforce_api import BROWSER_HEADER, workforce_router
 from app.workforce_auth import DomainError
 
 
@@ -84,8 +84,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.add_middleware(
             CORSMiddleware,
             allow_origins=settings.frontend_origins,
+            allow_credentials=True,
             allow_methods=["GET", "POST", "PUT", "DELETE"],
-            allow_headers=["Authorization", "Content-Type"],
+            allow_headers=["Authorization", "Content-Type", BROWSER_HEADER],
         )
     app.add_middleware(
         TrustedHostMiddleware,
@@ -97,7 +98,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.include_router(api_router(settings, service, engine))
     mcp_url = f"https://{settings.render_external_hostname}/mcp" if settings.render_external_hostname else ""
-    app.include_router(workforce_router(sessions, mcp_url))
+    app.include_router(workforce_router(sessions, mcp_url, cross_site=bool(settings.frontend_origins)))
 
     frontend = Path(__file__).resolve().parents[2] / "frontend" / "dist"
     index = frontend / "index.html"

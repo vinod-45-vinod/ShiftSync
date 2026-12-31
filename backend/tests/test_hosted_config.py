@@ -47,12 +47,12 @@ def test_split_deployment_bootstrap_and_cors(settings, monkeypatch):
         login = "/api/workforce/auth/login"
         headers = {
             "Origin": origin, "Access-Control-Request-Method": "POST",
-            "Access-Control-Request-Headers": "content-type,authorization",
+            "Access-Control-Request-Headers": "content-type,authorization,x-shiftsync-browser",
         }
         permitted = client.options(login, headers=headers)
         assert permitted.status_code == 200
         assert permitted.headers["Access-Control-Allow-Origin"] == origin
-        assert "Access-Control-Allow-Credentials" not in permitted.headers
+        assert permitted.headers["Access-Control-Allow-Credentials"] == "true"
         denied = client.options(login, headers={**headers, "Origin": "https://other.example"})
         assert "Access-Control-Allow-Origin" not in denied.headers
         assert client.post("/mcp", headers={"Origin": origin}).status_code == 403

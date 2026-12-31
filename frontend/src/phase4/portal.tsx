@@ -3,15 +3,17 @@ import { ArrowRightLeft, CalendarDays, LogOut, UtensilsCrossed } from 'lucide-re
 import { Button } from '../components/ui/button'
 import { AvailabilityPanel } from './employees'
 import { kinds, roleName, useRead, useResource, work, type Availability, type Context, type Employee, type Mutate, type RequestItem, type Schedule, type Session, type Shift, type SwapOption } from './data'
-import { dateTime, dayIn, dayLabel, monday, shiftTime, wallToIso, weekDays } from './time'
+import { dateTime, dayIn, dayLabel, monday, rememberWorkspaceView, shiftTime, wallToIso, weekDays, weekFromUrl } from './time'
 import { Empty, ErrorNote, Loading, Section, Status } from './ui'
 import { WeekControl } from './schedule'
 
 type PortalData = { person: Employee; schedules: Schedule[]; requests: RequestItem[] }
+type PortalPage = 'shifts' | 'requests' | 'availability'
+
 export function EmployeeWorkspace({session, context, revision, mutate, busy, signOut}: {
   session: Session; context: Context; revision: number; mutate: Mutate; busy: boolean; signOut: () => void
 }) {
-  const token = session.access_token
+  const token = session.access_token ?? ''
   const zone = context.timezone_name
   const read = useResource<PortalData>('employee-workspace', async signal => {
     const [person, schedules, requests] = await Promise.all([
@@ -22,8 +24,11 @@ export function EmployeeWorkspace({session, context, revision, mutate, busy, sig
     return {person, schedules, requests}
   }, revision, 20000)
   const availability = useRead<Availability[]>(read.data ? '/employees/' + read.data.person.id + '/availability' : undefined, token, revision)
-  const [page, setPage] = useState<'shifts' | 'requests' | 'availability'>('shifts')
-  const [week, setWeek] = useState<string>()
+  const [page, setPage] = useState<PortalPage>(() => {
+    const selected = new URLSearchParams(location.search).get('employee_page')
+    return selected === 'requests' || selected === 'availability' ? selected : 'shifts'
+  })
+  const [week, setWeek] = useState(weekFromUrl)
   const [swap, setSwap] = useState<{scheduleId: number; shift: Shift}>()
   const [error, setError] = useState('')
   const data = read.data
@@ -33,6 +38,16 @@ export function EmployeeWorkspace({session, context, revision, mutate, busy, sig
   const next = data?.schedules.flatMap(item => item.assignments)
     .filter(item => Date.parse(item.starts_at) > Date.now()).sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at))[0]
   const options = useRead<SwapOption[]>(swap ? '/schedules/' + swap.scheduleId + '/assignments/' + swap.shift.id + '/swap-options' : undefined, token, revision)
+
+  function changePage(value: PortalPage) {
+    rememberWorkspaceView({employee_page: value})
+    setPage(value)
+  }
+
+  function changeWeek(value: string) {
+    rememberWorkspaceView({week: value})
+    setWeek(value)
+  }
 
   async function requestLeave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -59,7 +74,7 @@ export function EmployeeWorkspace({session, context, revision, mutate, busy, sig
       <div><h1 className="text-xl font-semibold">Employee portal</h1><p className="mt-1 text-sm text-muted">{data?.person.name ?? session.email} · {zone}</p></div>
       <nav className="grid grid-cols-3 gap-1 rounded-lg border border-line bg-white p-1" aria-label="Employee navigation">
         {([['shifts', 'My shifts'], ['requests', 'Requests'], ['availability', 'Availability']] as const).map(([key, label]) =>
-          <button key={key} type="button" aria-pressed={page === key} onClick={() => setPage(key)} className={'rounded-md px-1 py-2 text-sm font-semibold ' + (page === key ? 'bg-mint text-forest' : 'text-muted hover:bg-canvas')}>{label}</button>)}
+          <button key={key} type="button" aria-pressed={page === key} onClick={() => changePage(key)} className={'rounded-md px-1 py-2 text-sm font-semibold ' + (page === key ? 'bg-mint text-forest' : 'text-muted hover:bg-canvas')}>{label}</button>)}
       </nav>
       <ErrorNote>{read.error}</ErrorNote>
       {read.loading && <Loading />}
@@ -68,7 +83,7 @@ export function EmployeeWorkspace({session, context, revision, mutate, busy, sig
           {next ? <div className="rounded-lg bg-mint p-4 text-forest"><p className="font-semibold">{roleName(next.required_role)}</p><p className="text-sm">{dateTime(next.starts_at, zone)} · {shiftTime(next.starts_at, next.ends_at, zone)}</p></div> : <Empty>No upcoming published shift.</Empty>}
         </Section>
         <Section title="Published weekly schedule">
-          <WeekControl week={selectedWeek} today={currentWeek} onWeek={setWeek} />
+          <WeekControl week={selectedWeek} today={currentWeek} onWeek={changeWeek} />
           <ul className="mt-3 p-divide">{weekDays(selectedWeek).map(day => {
             const shifts = selected?.assignments.filter(item => dayIn(item.starts_at, zone) === day) ?? []
             return <li key={day} className="py-3"><p className="text-sm font-semibold">{dayLabel(day, {weekday: 'long', day: 'numeric', month: 'short'})}</p>
@@ -78,7 +93,7 @@ export function EmployeeWorkspace({session, context, revision, mutate, busy, sig
               </div>) : <p className="mt-1 text-xs text-muted">No published shift</p>}
             </li>
           })}</ul>
-          {!selected && !!data.schedules.length && <Button variant="outline" onClick={() => setWeek(data.schedules[0].week_start)}>Go to latest published week</Button>}
+          {!selected && !!data.schedules.length && <Button variant="outline" onClick={() => changeWeek(data.schedules[0].week_start)}>Go to latest published week</Button>}
         </Section>
         {swap && <Section title="Request a shift swap">
           <div className="grid gap-2"><p className="text-sm text-muted">Your shift: {dateTime(swap.shift.starts_at, zone)}</p>
@@ -89,7 +104,7 @@ export function EmployeeWorkspace({session, context, revision, mutate, busy, sig
                 const result = await mutate('Swap request sent for colleague consent.', () => work<RequestItem>('/requests/swaps', token, 'POST', {
                   own_assignment_id: swap.shift.id, colleague_assignment_id: Number(fields.get('other')), note: fields.get('note'),
                 }))
-                if (result) { setSwap(undefined); setPage('requests') }
+                if (result) { setSwap(undefined); changePage('requests') }
               }}><label className="label">Colleague shift<select name="other" required className="field" defaultValue=""><option value="">Select a shift</option>{options.data!.map(item => <option key={item.assignment_id} value={item.assignment_id}>{dateTime(item.starts_at, zone)} · {roleName(item.required_role)}</option>)}</select></label>
                 <label className="label">Note<textarea name="note" className="field" maxLength={500} /></label><Button disabled={busy}>Send swap request</Button></form>}
             <div><Button variant="ghost" onClick={() => setSwap(undefined)}>Cancel swap</Button></div>

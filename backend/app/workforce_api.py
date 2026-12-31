@@ -1,6 +1,7 @@
+from math import ceil
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import delete
 from sqlalchemy.orm import sessionmaker
@@ -10,23 +11,55 @@ from app.self_service import (
     invite_employee, register, revoke_connector, rotate_connector,
 )
 from app.workforce import WorkforceService
-from app.workforce_auth import DomainError, actor_for_token, login, token_digest
-from app.workforce_models import LoginSession
+from app.workforce_auth import (
+    TOKEN_LIFETIME, DomainError, actor_for_token, as_utc, login, token_digest, user_for_token,
+)
+from app.workforce_models import LoginSession, utc_now
 from app.workforce_schemas import (
-    ActivityView, AuthSession, AvailabilityInput, Candidate, CostPreview, Dashboard, Decision,
+    ActivityView, AvailabilityInput, Candidate, CostPreview, Dashboard, Decision,
     Draft, DraftEdit, EmployeeProfile, EmployeeView, LaborReport, LeaveInput, Login, Password,
     ProposalInput, ProposalView, RequestView, RestaurantSettings, Revision, ScheduleView,
     StaffingInput, SwapInput, SwapOption, ValidationReport,
 )
 
 
-def workforce_router(sessions: sessionmaker, mcp_url: str = "") -> APIRouter:
-    router = APIRouter(prefix="/api/workforce", tags=["Workforce"])
+WORKFORCE_PATH = "/api/workforce"
+SESSION_COOKIE = "shiftsync_session"
+BROWSER_HEADER = "X-ShiftSync-Browser"
+
+
+def workforce_router(sessions: sessionmaker, mcp_url: str = "", *, cross_site: bool = False) -> APIRouter:
+    router = APIRouter(prefix=WORKFORCE_PATH, tags=["Workforce"])
     bearer = HTTPBearer(auto_error=False)
 
-    def service(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):
+    def browser_request(request: Request) -> bool:
+        # Cross-origin callers need an approved CORS preflight to send this header.
+        return request.headers.get(BROWSER_HEADER) == "1"
+
+    def cookie_options(request: Request) -> dict:
+        secure = request.url.scheme == "https" or bool(mcp_url)
+        return {"path": WORKFORCE_PATH, "httponly": True, "secure": secure,
+                "samesite": "none" if cross_site and secure else "lax"}
+
+    def session_token(request: Request, credentials: HTTPAuthorizationCredentials | None) -> str | None:
+        if credentials:
+            return credentials.credentials
+        return request.cookies.get(SESSION_COOKIE) if browser_request(request) else None
+
+    def session_response(request: Request, response: Response, auth: dict, email: str) -> dict:
+        response.headers["Cache-Control"] = "no-store"
+        if not browser_request(request):
+            return auth
+        response.set_cookie(SESSION_COOKIE, auth["access_token"], max_age=int(TOKEN_LIFETIME.total_seconds()),
+                            **cookie_options(request))
+        return {"email": email, "role": auth["role"], "expires_at": auth["expires_at"],
+                "expires_in": ceil((as_utc(auth["expires_at"]) - utc_now()).total_seconds()),
+                **({"restaurant": auth["restaurant"]} if "restaurant" in auth else {})}
+
+    def service(request: Request, credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):
         with sessions.begin() as session:
-            actor = actor_for_token(session, credentials.credentials) if credentials else None
+            token = session_token(request, credentials)
+            actor = actor_for_token(session, token) if token else None
             if actor is None:
                 raise DomainError("Valid session required.", 401)
             yield WorkforceService(session, actor)
@@ -34,16 +67,16 @@ def workforce_router(sessions: sessionmaker, mcp_url: str = "") -> APIRouter:
     scoped = Depends(service, scope="function")
 
     @router.post("/auth/register", status_code=201)
-    def sign_up(body: Registration, response: Response) -> dict:
-        response.headers["Cache-Control"] = "no-store"
+    def sign_up(body: Registration, request: Request, response: Response) -> dict:
         with sessions.begin() as session:
-            return register(session, body)
+            auth = register(session, body)
+        return session_response(request, response, auth, str(body.email).lower())
 
     @router.post("/auth/invitation")
-    def accept_invitation(body: InvitationClaim, response: Response) -> dict:
-        response.headers["Cache-Control"] = "no-store"
+    def accept_invitation(body: InvitationClaim, request: Request, response: Response) -> dict:
         with sessions.begin() as session:
-            return claim_invitation(session, body)
+            auth = claim_invitation(session, body)
+        return session_response(request, response, auth, auth["email"])
 
     @router.get("/connector")
     def connector(response: Response, app: WorkforceService = scoped) -> dict:
@@ -61,18 +94,35 @@ def workforce_router(sessions: sessionmaker, mcp_url: str = "") -> APIRouter:
         return Response(status_code=204)
 
     @router.post("/auth/login")
-    def sign_in(body: Login, response: Response) -> AuthSession:
+    def sign_in(body: Login, request: Request, response: Response) -> dict:
         with sessions.begin() as session:
             auth = login(session, body)
+        return session_response(request, response, auth.model_dump(), str(body.email).lower())
+
+    @router.get("/auth/session")
+    def current_session(request: Request, response: Response) -> dict:
+        token = session_token(request, None)
+        with sessions() as session:
+            identity = user_for_token(session, token) if token else None
+            if identity is None:
+                raise DomainError("Valid session required.", 401)
+            user, login_session = identity
+            expiry = as_utc(login_session.expires_at)
+            result = {"email": user.email, "role": user.role, "expires_at": expiry,
+                      "expires_in": ceil((expiry - utc_now()).total_seconds())}
         response.headers["Cache-Control"] = "no-store"
-        return auth
+        return result
 
     @router.post("/auth/logout", status_code=204)
-    def logout(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> Response:
-        if credentials:
+    def logout(request: Request, credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> Response:
+        token = session_token(request, credentials)
+        if token:
             with sessions.begin() as session:
-                session.execute(delete(LoginSession).where(LoginSession.token_digest == token_digest(credentials.credentials)))
-        return Response(status_code=204)
+                session.execute(delete(LoginSession).where(LoginSession.token_digest == token_digest(token)))
+        response = Response(status_code=204, headers={"Cache-Control": "no-store"})
+        if browser_request(request):
+            response.delete_cookie(SESSION_COOKIE, **cookie_options(request))
+        return response
 
     @router.get("/me")
     def me(response: Response, app: WorkforceService = scoped) -> EmployeeView:

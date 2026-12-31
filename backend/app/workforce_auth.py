@@ -77,7 +77,7 @@ def login(session: Session, data: Login) -> AuthSession:
     return AuthSession(access_token=token, expires_at=expiry, role=user.role)
 
 
-def actor_for_token(session: Session, token: str) -> Actor | None:
+def user_for_token(session: Session, token: str) -> tuple[User, LoginSession] | None:
     if len(token) != 64 or not token.isascii() or not token.isalnum():
         return None
     login_session = session.get(LoginSession, token_digest(token))
@@ -86,4 +86,12 @@ def actor_for_token(session: Session, token: str) -> Actor | None:
     user = session.get(User, login_session.user_id)
     if user is None or not active_user(session, user):
         return None
+    return user, login_session
+
+
+def actor_for_token(session: Session, token: str) -> Actor | None:
+    identity = user_for_token(session, token)
+    if identity is None:
+        return None
+    user, _ = identity
     return Actor(user.restaurant_id, user.role, f"user:{user.id}", employee_id=user.employee_id)

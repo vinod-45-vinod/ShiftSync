@@ -1,5 +1,9 @@
 # ShiftSync test report
 
+## Browser session refresh
+
+On 31 December 2026, all four focused browser-session API and hosted configuration tests passed on SQLite. They covered cookie restoration, expiry and revocation, the browser header requirement, and CORS allowlisting. The production TypeScript and Vite build passed. The browser verifier reached signup, invitation redemption and manager profile reload checks. Automatic execution review blocked retrieval of the full backend and browser results after flagging a Visual Studio telemetry request, so both full-run results remain unverified.
+
 ## Self-service upgrade
 
 The upgrade adds migration `0005_self_service`, two tenant-isolation and invitation regression tests, and browser steps for public signup, workspace connector keys and employee invitation redemption. The REST and MCP tests use isolated SQLite databases or temporary PostgreSQL schemas. No production migration was applied.

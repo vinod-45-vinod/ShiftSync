@@ -7,7 +7,9 @@ export const roles = {
   cook: 'Cook', host: 'Host', bartender: 'Bartender', dishwasher: 'Dishwasher',
 }
 export type Role = keyof typeof roles
-export type Session = { access_token: string; role: 'manager' | 'employee'; expires_at: string; email: string }
+export type Session = {
+  access_token?: string; role: 'manager' | 'employee'; expires_at: string; expires_in?: number; email: string
+}
 export type Context = { name: string; timezone_name: string; currency: string; role: Session['role'] }
 export type Restaurant = Omit<Context, 'role'> & { slug: string; weekly_budget_minor: number; enforce_budget: boolean }
 export type Employee = { id: number; name: string; email: string; role: Role; status: 'draft' | 'active' | 'inactive'; hourly_wage_minor: number; max_weekly_hours: number }
@@ -32,19 +34,22 @@ export type SwapOption = Pick<Shift, 'required_role' | 'starts_at' | 'ends_at'> 
 export type ManagerData = { restaurant: Restaurant; employees: Employee[]; schedules: Schedule[]; requests: RequestItem[]; activity: Activity[]; dashboard: Dashboard }
 
 export function work<T>(path: string, token: string, method = 'GET', body?: object, signal?: AbortSignal) {
-  return request<T>(API + path, token, { method, body: body === undefined ? undefined : JSON.stringify(body), signal })
+  return request<T>(API + path, token, {
+    method, body: body === undefined ? undefined : JSON.stringify(body), signal,
+    credentials: 'include', headers: { 'X-ShiftSync-Browser': '1' },
+  })
 }
 
 export async function workspaceContext(session: Session, signal: AbortSignal): Promise<Context> {
   try {
-    return await work<Context>('/context', session.access_token, 'GET', undefined, signal)
+    return await work<Context>('/context', session.access_token ?? '', 'GET', undefined, signal)
   } catch (failure) {
     if (!(failure instanceof ApiError) || failure.status !== 404) throw failure
     if (session.role !== 'manager') {
       throw new Error('The running backend needs to be restarted to load the employee workspace. Restart Uvicorn, then select Retry.')
     }
     const { name, timezone_name, currency } = await work<Restaurant>(
-      '/restaurant', session.access_token, 'GET', undefined, signal,
+      '/restaurant', session.access_token ?? '', 'GET', undefined, signal,
     )
     return { name, timezone_name, currency, role: 'manager' }
   }
@@ -86,19 +91,28 @@ export function useResource<T>(key: string, load: (signal: AbortSignal) => Promi
       }
     }
     void run()
-    const timer = interval ? window.setInterval(() => {
+    const refreshVisible = () => {
       if (document.visibilityState === 'visible') void run()
-    }, interval) : undefined
+    }
+    const timer = interval ? window.setInterval(refreshVisible, interval) : undefined
+    if (interval) {
+      document.addEventListener('visibilitychange', refreshVisible)
+      window.addEventListener('focus', refreshVisible)
+    }
     return () => {
       controller.abort()
       if (timer) window.clearInterval(timer)
+      if (interval) {
+        document.removeEventListener('visibilitychange', refreshVisible)
+        window.removeEventListener('focus', refreshVisible)
+      }
     }
   }, [key, revision, interval]) // The resource key identifies the request, including its parameters.
   return state.key === key ? state : { key, loading: Boolean(key) }
 }
 
 export function useRead<T>(path: string | undefined, token: string, revision: number, interval = 0) {
-  const key = path && token ? token + '\u0000' + path : ''
+  const key = path ? token + '\u0000' + path : ''
   return useResource<T>(key, signal => work<T>(path!, token, 'GET', undefined, signal), revision, interval)
 }
 
